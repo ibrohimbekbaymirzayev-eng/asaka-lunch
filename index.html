@@ -11,9 +11,10 @@
       background: #121212;
       color: #ffffff;
       margin: 0;
-      padding: 16px 16px 96px;
+      padding: 16px 16px 110px;
     }
     h1 { font-size: 20px; margin: 0 0 14px; }
+    h2 { font-size: 16px; margin: 20px 0 10px; color: #facc15; }
     .grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -30,13 +31,13 @@
     }
     .card img {
       width: 100%;
-      height: 115px;
+      height: 110px;
       object-fit: cover;
       background: #2b2b33;
     }
     .card-body { padding: 10px; }
     .title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
-    .price { font-size: 13px; color: #4ade80; font-weight: 600; margin-bottom: 10px; }
+    .price { font-size: 13px; color: #4ade80; font-weight: 600; margin-bottom: 8px; }
     .controls {
       display: flex;
       align-items: center;
@@ -57,6 +58,37 @@
       cursor: pointer;
     }
     .qty { font-size: 14px; font-weight: 700; }
+    .form-box {
+      background: #1e1e24;
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      background: #2a2a32;
+      color: #fff;
+      border: 1px solid #3a3a45;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    .loc-btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .loc-status { font-size: 12px; color: #9ca3af; }
     .footer {
       position: fixed;
       left: 0; right: 0; bottom: 0;
@@ -67,7 +99,7 @@
       align-items: center;
       justify-content: space-between;
     }
-    .total-box { font-size: 14px; }
+    .total-box { font-size: 13px; }
     .total-box span { display: block; font-size: 17px; font-weight: 700; color: #4ade80; }
     .order-btn {
       background: #22c55e;
@@ -85,6 +117,15 @@
 <body>
   <h1>🍽 LUNCH ASAKA — Snacklar</h1>
   <div class="grid" id="menu"></div>
+
+  <h2>📍 Yetkazish ma'lumotlari</h2>
+  <div class="form-box">
+    <input type="tel" id="phone" placeholder="Telefon raqamingiz (+998 90 ...)" required />
+    <input type="text" id="mahalla" placeholder="Mahalla yoki ko'cha nomi (masalan: Gulzor MFY)" required />
+    <button type="button" class="loc-btn" onclick="getLocation()">📌 Lokatsiyani yuborish (GPS)</button>
+    <div class="loc-status" id="loc-status">Lokatsiya hali belgilanmagan</div>
+    <textarea id="comment" placeholder="Izoh (masalan: 2-qavat, eshik kodi, tezroq kelsin...)"></textarea>
+  </div>
 
   <div class="footer">
     <div class="total-box">
@@ -126,6 +167,29 @@
     ];
 
     const qtyMap = {};
+    let coords = null;
+
+    function getLocation() {
+      const statusEl = document.getElementById("loc-status");
+      if (!navigator.geolocation) {
+        statusEl.textContent = "Qurilmangiz GPS ni qo'llamaydi, mahallani yozing.";
+        return;
+      }
+      statusEl.textContent = "Lokatsiya aniqlanmoqda...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          coords = {
+            lat: pos.coords.latitude.toFixed(6),
+            lon: pos.coords.longitude.toFixed(6)
+          };
+          statusEl.textContent = `✅ Lokatsiya olindi (${coords.lat}, ${coords.lon})`;
+        },
+        () => {
+          statusEl.textContent = "⚠️ Lokatsiya ruxsati berilmadi — mahalla/manzilni yozib qoldiring.";
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
 
     function render() {
       const menuEl = document.getElementById("menu");
@@ -166,12 +230,29 @@
     }
 
     function sendOrder() {
+      const phone = document.getElementById("phone").value.trim();
+      const mahalla = document.getElementById("mahalla").value.trim();
+      const comment = document.getElementById("comment").value.trim();
+
+      if (!phone || !mahalla) {
+        tg.showAlert("Iltimos, telefon raqami va mahallani kiriting!");
+        return;
+      }
+
       const items = products
         .filter(p => (qtyMap[p.id] || 0) > 0)
         .map(p => ({ name: p.name, price: p.price, qty: qtyMap[p.id] }));
 
       const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
-      tg.sendData(JSON.stringify({ items, total }));
+
+      tg.sendData(JSON.stringify({
+        items,
+        total,
+        phone,
+        mahalla,
+        comment,
+        coords
+      }));
       tg.close();
     }
 
