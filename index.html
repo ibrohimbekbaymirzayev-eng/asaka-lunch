@@ -11,7 +11,7 @@
       background: #121212;
       color: #ffffff;
       margin: 0;
-      padding: 16px 16px 110px;
+      padding: 16px 16px 115px;
     }
     h1 { font-size: 20px; margin: 0 0 14px; }
     h2 { font-size: 16px; margin: 20px 0 10px; color: #facc15; }
@@ -28,21 +28,6 @@
       flex-direction: column;
       justify-content: space-between;
       box-shadow: 0 4px 14px rgba(0,0,0,0.35);
-      position: relative;
-    }
-    .card.stop {
-      opacity: 0.55;
-    }
-    .stop-badge {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      background: #ef4444;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 8px;
     }
     .card img {
       width: 100%;
@@ -71,10 +56,6 @@
       font-size: 16px;
       font-weight: bold;
       cursor: pointer;
-    }
-    .controls button:disabled {
-      background: #4b5563;
-      cursor: not-allowed;
     }
     .qty { font-size: 14px; font-weight: 700; }
     .form-box {
@@ -107,6 +88,7 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .loc-btn.ok { background: #16a34a; }
     .loc-status { font-size: 12px; color: #9ca3af; }
     .footer {
       position: fixed;
@@ -141,7 +123,7 @@
   <div class="form-box">
     <input type="tel" id="phone" placeholder="Telefon raqamingiz (+998 90 ...)" required />
     <input type="text" id="mahalla" placeholder="Mahalla yoki ko'cha nomi (masalan: Gulzor MFY)" required />
-    <button type="button" class="loc-btn" onclick="getLocation()">📌 Lokatsiyani yuborish (GPS)</button>
+    <button type="button" class="loc-btn" id="loc-btn" onclick="getLocation()">📌 Lokatsiyani yuborish (GPS)</button>
     <div class="loc-status" id="loc-status">Lokatsiya hali belgilanmagan</div>
     <textarea id="comment" placeholder="Izoh (masalan: 2-qavat, eshik kodi, tezroq kelsin...)"></textarea>
   </div>
@@ -170,7 +152,7 @@
 
     async function loadRemoteMenu() {
       try {
-        const res = await fetch(`./menu_data.json?t=${Date.now()}`);
+        const res = await fetch(`./menu_data.json?t=${Date.now()}`, { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) {
@@ -178,30 +160,40 @@
             render();
           }
         }
-      } catch (e) {
-        // Standart menyu ishlatiladi
-      }
+      } catch (e) {}
     }
 
     function getLocation() {
       const statusEl = document.getElementById("loc-status");
+      const btnEl = document.getElementById("loc-btn");
+
       if (!navigator.geolocation) {
-        statusEl.textContent = "Qurilmangiz GPS ni qo'llamaydi, mahallani yozing.";
+        statusEl.textContent = "Qurilmangiz GPS ni qo'llamaydi — mahallani yozing.";
         return;
       }
-      statusEl.textContent = "Lokatsiya aniqlanmoqda...";
+
+      statusEl.textContent = "⏳ Lokatsiya aniqlanmoqda...";
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           coords = {
-            lat: pos.coords.latitude.toFixed(6),
-            lon: pos.coords.longitude.toFixed(6)
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lon: Number(pos.coords.longitude.toFixed(6))
           };
-          statusEl.textContent = `✅ Lokatsiya olindi (${coords.lat}, ${coords.lon})`;
+          btnEl.classList.add("ok");
+          btnEl.textContent = "✅ Lokatsiya biriktirildi";
+          statusEl.textContent = `📍 Koordinata: ${coords.lat}, ${coords.lon}`;
         },
-        () => {
-          statusEl.textContent = "⚠️ Lokatsiya ruxsati berilmadi — mahalla/manzilni yozib qoldiring.";
+        (err) => {
+          coords = null;
+          btnEl.classList.remove("ok");
+          btnEl.textContent = "📌 Lokatsiyani yuborish (GPS)";
+          if (err.code === 1) {
+            statusEl.textContent = "⚠️ Lokatsiya ruxsati berilmadi — ruxsat bering yoki mahallani yozing.";
+          } else {
+            statusEl.textContent = "⚠️ Lokatsiyani olib bo'lmadi — mahallani yozing.";
+          }
         },
-        { enableHighAccuracy: true, timeout: 10000 }
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
     }
 
@@ -211,25 +203,23 @@
       let totalCount = 0;
       let totalPrice = 0;
 
-      products.forEach(p => {
-        const isStop = Boolean(p.stop);
-        const qty = isStop ? 0 : (qtyMap[p.id] || 0);
-        if (isStop) qtyMap[p.id] = 0;
+      const activeProducts = products.filter(p => !Boolean(p.stop));
 
+      activeProducts.forEach(p => {
+        const qty = qtyMap[p.id] || 0;
         totalCount += qty;
         totalPrice += qty * p.price;
 
         menuEl.innerHTML += `
-          <div class="card ${isStop ? "stop" : ""}">
-            ${isStop ? `<div class="stop-badge">STOP</div>` : ""}
+          <div class="card">
             <img src="${p.img}" alt="${p.name}" />
             <div class="card-body">
               <div class="title">${p.name}</div>
               <div class="price">${Number(p.price).toLocaleString()} so'm</div>
               <div class="controls">
-                <button onclick="changeQty(${p.id}, -1)" ${isStop ? "disabled" : ""}>-</button>
-                <span class="qty">${isStop ? "STOP" : qty}</span>
-                <button onclick="changeQty(${p.id}, 1)" ${isStop ? "disabled" : ""}>+</button>
+                <button onclick="changeQty(${p.id}, -1)">-</button>
+                <span class="qty">${qty}</span>
+                <button onclick="changeQty(${p.id}, 1)">+</button>
               </div>
             </div>
           </div>
@@ -242,8 +232,8 @@
     }
 
     function changeQty(id, delta) {
-      const prod = products.find(x => x.id === id);
-      if (!prod || prod.stop) return;
+      const prod = products.find(x => x.id === id && !Boolean(x.stop));
+      if (!prod) return;
       const next = (qtyMap[id] || 0) + delta;
       qtyMap[id] = Math.max(0, next);
       render();
@@ -260,8 +250,13 @@
       }
 
       const items = products
-        .filter(p => !p.stop && (qtyMap[p.id] || 0) > 0)
+        .filter(p => !Boolean(p.stop) && (qtyMap[p.id] || 0) > 0)
         .map(p => ({ name: p.name, price: p.price, qty: qtyMap[p.id] }));
+
+      if (items.length === 0) {
+        tg.showAlert("Iltimos, aktiv taomlardan tanlang!");
+        return;
+      }
 
       const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
 

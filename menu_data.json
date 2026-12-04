@@ -24,7 +24,7 @@
     "id": 4,
     "name": "Sosiska bulochkada",
     "price": 14000,
-    "stop": false,
+    "stop": true,
     "img": "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=500"
   }
 ]
