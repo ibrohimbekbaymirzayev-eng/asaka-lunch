@@ -28,6 +28,21 @@
       flex-direction: column;
       justify-content: space-between;
       box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      position: relative;
+    }
+    .card.stop {
+      opacity: 0.55;
+    }
+    .stop-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 8px;
     }
     .card img {
       width: 100%;
@@ -56,6 +71,10 @@
       font-size: 16px;
       font-weight: bold;
       cursor: pointer;
+    }
+    .controls button:disabled {
+      background: #4b5563;
+      cursor: not-allowed;
     }
     .qty { font-size: 14px; font-weight: 700; }
     .form-box {
@@ -139,35 +158,30 @@
     const tg = window.Telegram.WebApp;
     tg.expand();
 
-    const products = [
-      {
-        id: 1,
-        name: "Tvorogli blinchik",
-        price: 15000,
-        img: "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=500"
-      },
-      {
-        id: 2,
-        name: "Go'shtli blinchik",
-        price: 18000,
-        img: "https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=500"
-      },
-      {
-        id: 3,
-        name: "Sendvich",
-        price: 20000,
-        img: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=500"
-      },
-      {
-        id: 4,
-        name: "Sosiska bulochkada",
-        price: 14000,
-        img: "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=500"
-      }
+    let products = [
+      { id: 1, name: "Tvorogli blinchik", price: 15000, stop: false, img: "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=500" },
+      { id: 2, name: "Go'shtli blinchik", price: 18000, stop: false, img: "https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=500" },
+      { id: 3, name: "Sendvich", price: 20000, stop: false, img: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=500" },
+      { id: 4, name: "Sosiska bulochkada", price: 14000, stop: false, img: "https://images.unsplash.com/photo-1612392062631-94dd858cba88?w=500" }
     ];
 
     const qtyMap = {};
     let coords = null;
+
+    async function loadRemoteMenu() {
+      try {
+        const res = await fetch(`./menu_data.json?t=${Date.now()}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            products = data;
+            render();
+          }
+        }
+      } catch (e) {
+        // Standart menyu ishlatiladi
+      }
+    }
 
     function getLocation() {
       const statusEl = document.getElementById("loc-status");
@@ -198,20 +212,24 @@
       let totalPrice = 0;
 
       products.forEach(p => {
-        const qty = qtyMap[p.id] || 0;
+        const isStop = Boolean(p.stop);
+        const qty = isStop ? 0 : (qtyMap[p.id] || 0);
+        if (isStop) qtyMap[p.id] = 0;
+
         totalCount += qty;
         totalPrice += qty * p.price;
 
         menuEl.innerHTML += `
-          <div class="card">
+          <div class="card ${isStop ? "stop" : ""}">
+            ${isStop ? `<div class="stop-badge">STOP</div>` : ""}
             <img src="${p.img}" alt="${p.name}" />
             <div class="card-body">
               <div class="title">${p.name}</div>
-              <div class="price">${p.price.toLocaleString()} so'm</div>
+              <div class="price">${Number(p.price).toLocaleString()} so'm</div>
               <div class="controls">
-                <button onclick="changeQty(${p.id}, -1)">-</button>
-                <span class="qty">${qty}</span>
-                <button onclick="changeQty(${p.id}, 1)">+</button>
+                <button onclick="changeQty(${p.id}, -1)" ${isStop ? "disabled" : ""}>-</button>
+                <span class="qty">${isStop ? "STOP" : qty}</span>
+                <button onclick="changeQty(${p.id}, 1)" ${isStop ? "disabled" : ""}>+</button>
               </div>
             </div>
           </div>
@@ -224,6 +242,8 @@
     }
 
     function changeQty(id, delta) {
+      const prod = products.find(x => x.id === id);
+      if (!prod || prod.stop) return;
       const next = (qtyMap[id] || 0) + delta;
       qtyMap[id] = Math.max(0, next);
       render();
@@ -240,7 +260,7 @@
       }
 
       const items = products
-        .filter(p => (qtyMap[p.id] || 0) > 0)
+        .filter(p => !p.stop && (qtyMap[p.id] || 0) > 0)
         .map(p => ({ name: p.name, price: p.price, qty: qtyMap[p.id] }));
 
       const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -257,6 +277,7 @@
     }
 
     render();
+    loadRemoteMenu();
   </script>
 </body>
 </html>
